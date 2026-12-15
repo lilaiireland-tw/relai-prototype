@@ -115,8 +115,8 @@ function missing(content: Partial<LexicalContent>) {
   return lexicalFields.filter(field => !content[field]?.trim())
 }
 
-function provenance(item: VocabularySuggestion, model: string) {
-  return JSON.stringify({ kind: 'gemini-image', recognition_confidence: item.confidence,
+function provenance(item: VocabularySuggestion, model: string, kind: string) {
+  return JSON.stringify({ kind, recognition_confidence: item.confidence,
     model, prompt_version: VOCABULARY_PROMPT_VERSION, field_validation: 'passed' })
 }
 
@@ -176,6 +176,7 @@ export async function prepareVocabulary(
   env: { GEMINI_API_KEY?: string; GEMINI_MODEL?: string }, recognitionModel: string,
   request: VocabularyJsonRequester = requestVocabularyJson,
   userId?: string,
+  kind: 'gemini-image' | 'gemini-text' = 'gemini-image',
 ): Promise<VocabularyPlan[]> {
   const rows = await readCatalog(db, items)
   const selected = new Map<number, CatalogRecord>()
@@ -334,7 +335,7 @@ export async function prepareVocabulary(
       part_of_speech_key: item.part_of_speech, sense_key: input.catalog?.sense_key ?? normalizeSense(item.semantic_sense),
       target_catalog_id: input.catalog?.id ?? null, content: finalContent, reason: null,
       model: generated!.model, prompt_version: VOCABULARY_PROMPT_VERSION,
-      provenance: provenance(item, generated!.model), content_hash: await vocabularyContentHash(finalContent),
+      provenance: provenance(item, generated!.model, kind), content_hash: await vocabularyContentHash(finalContent),
       catalog: input.catalog ?? undefined }
   }
 
