@@ -1,0 +1,11 @@
+{
+ "name": "ReLai 哩來語感特訓",
+ "short_name": "ReLai",
+ "lang": "zh-TW",
+ "start_url": "/relaiapp/",
+ "scope": "/relaiapp/",
+ "display": "standalone",
+ "theme_color": "#008650",
+ "background_color": "#ffffff",
+ "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

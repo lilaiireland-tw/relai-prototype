@@ -26,7 +26,21 @@ test('built Cloudflare routing under /relaiapp', { timeout: 60_000 }, async (t) 
     await t.test('generated asset URLs serve asset bytes instead of SPA HTML', async () => {
       const assetPaths = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1])
       assert.ok(assetPaths.length > 0)
-      for (const path of assetPaths) {
+      for (const path of [...assetPaths, '/relaiapp/sw.js', '/relaiapp/icon.svg', '/relaiapp/notices.txt', '/relaiapp/ipa-licenses.txt']) {
+        const staticTypes = {
+          '/relaiapp/manifest.webmanifest': /json/,
+          '/relaiapp/sw.js': /javascript/,
+          '/relaiapp/icon.svg': /image\/svg/,
+          '/relaiapp/notices.txt': /text\/plain/,
+          '/relaiapp/ipa-licenses.txt': /text\/plain/,
+        }
+        if (Object.hasOwn(staticTypes, path)) {
+          const response = await fetch(origin + path)
+          assert.equal(response.status, 200, path)
+          assert.match(response.headers.get('content-type'), staticTypes[path], path)
+          assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(new URL('../dist/client/' + path.slice('/relaiapp/'.length), import.meta.url)))
+          continue
+        }
         assert.ok(path.startsWith('/relaiapp/assets/'), path)
         const response = await fetch(`${origin}${path}`)
         assert.equal(response.status, 200, path)
