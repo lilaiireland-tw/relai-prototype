@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { onReviewsSynced } from '../lib/offline'
+import { useEffect, useMemo } from "react";
 import { useClientData } from "../services/useClientData";
 import { Link } from "react-router";
 import {
@@ -20,6 +21,7 @@ export default function HomePage() {
   const { state } = useAuthSession();
   const profile = state.user;
   const { data: bootstrap, loading, error, reload: refreshBootstrap } = useClientData(clientData.getHome);
+  useEffect(() => onReviewsSynced(refreshBootstrap), [refreshBootstrap])
   const flashcards = bootstrap?.cards ?? [];
 
   const vocabularyCards = useMemo(

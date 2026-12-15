@@ -1,5 +1,5 @@
 import OfflineReview from './OfflineReview'
-import { onAccountChange, setOwner } from '../lib/offline'
+import { onAccountChange, setOwner, suspendOwner } from '../lib/offline'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useNavigate } from 'react-router'
 import { ApiError, apiClient, type AuthUser } from '../lib/api'
@@ -70,8 +70,8 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
   }
  }, [retry])
  useEffect(() => {
-  if (state.status === 'authenticated') setOwner(state.user.must_change_password ? null : state.user.id)
-  if (state.status === 'unauthenticated') setOwner(null)
+  if (state.status === 'authenticated' && !state.user.must_change_password) void setOwner(state.user.id)
+  else if (state.status !== 'loading') void suspendOwner()
  }, [state])
  // Recheck session and password requirements when returning to the app.
  useEffect(() => {

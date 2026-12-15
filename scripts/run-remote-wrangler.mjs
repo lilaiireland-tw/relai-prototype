@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { error as logError } from 'node:console'
 import process from 'node:process'
@@ -8,6 +10,16 @@ const operations = {
   'staging-migration-list': {
     args: ['d1', 'migrations', 'list', 'relai-staging-db', '--config', 'wrangler.jsonc', '--env', 'staging', '--remote'],
     risk: 'migration history only; its row count depends on the number of applied migrations.',
+  },
+  'staging-ipa-import': {
+    args: ['d1', 'execute', 'relai-staging-db', '--config', 'wrangler.jsonc', '--env', 'staging', '--remote',
+      '--file', 'data/ipa.sql', '--yes'],
+    risk: 'Staging IPA only. Up to 43,557 inserts plus primary key writes. Existing entries are preserved.',
+  },
+  'staging-ipa-check': {
+    args: ['d1', 'execute', 'relai-staging-db', '--config', 'wrangler.jsonc', '--env', 'staging', '--remote',
+      '--command', 'SELECT COUNT(*) AS pairs FROM (SELECT headword FROM ipa_dictionary LIMIT 43558)', '--json'],
+    risk: 'Staging IPA only. Read at most 43,558 dictionary entries, returning one count.',
   },
   'staging-migration-apply': {
     args: ['d1', 'migrations', 'apply', 'relai-staging-db', '--config', 'wrangler.jsonc', '--env', 'staging', '--remote'],
@@ -50,6 +62,12 @@ try {
   process.exit(1)
 }
 
+if (approvedArgs[0] === 'staging-ipa-import') {
+  const digest = createHash('sha256').update(readFileSync('data/ipa.sql')).digest('hex')
+  if (digest !== '2169d12891de66aceaec229570b32ed55d601bff03a6ae85844a22c0f1259630') {
+    throw new Error('IPA data differs from the reviewed 43,557-entry import.')
+  }
+}
 const operation = operations[approvedArgs[0]]
 logRemoteRisk(approvedArgs[0], operation.risk)
 const result = spawnSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), ...operation.args], {
