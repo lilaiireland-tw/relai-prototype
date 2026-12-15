@@ -47,9 +47,21 @@ function outputText(payload: unknown): string | null {
   return text || null
 }
 
+function tokenUsage(payload: unknown) {
+  if (!payload || typeof payload !== 'object' || !('usage' in payload)) return
+  const usage = payload.usage
+  if (!usage || typeof usage !== 'object') return
+  const counts: Record<string, number> = {}
+  for (const key of ['total_input_tokens', 'total_output_tokens', 'total_thought_tokens', 'total_cached_tokens', 'total_tokens']) {
+    const value = (usage as Record<string, unknown>)[key]
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) counts[key] = value
+  }
+  return Object.keys(counts).length ? counts : undefined
+}
+
 export async function requestVocabularyJson(
   input: unknown, schema: Record<string, unknown>, env: { GEMINI_API_KEY?: string; GEMINI_MODEL?: string },
-): Promise<{ model: string; value: unknown } | null> {
+): Promise<{ model: string; value: unknown; usage?: Record<string, number> } | null> {
   const model = env.GEMINI_MODEL ?? DEFAULT_GEMINI_MODEL
   if (!env.GEMINI_API_KEY || !isImageCapableGeminiModel(model)) return null
   try {
@@ -60,9 +72,10 @@ export async function requestVocabularyJson(
       signal: AbortSignal.timeout(45_000),
     })
     if (!response.ok) return null
-    const text = outputText(await response.json())
+    const payload: unknown = await response.json()
+    const text = outputText(payload)
     if (!text) return null
-    return { model, value: JSON.parse(text) as unknown }
+    return { model, value: JSON.parse(text) as unknown, usage: tokenUsage(payload) }
   } catch {
     return null
   }

@@ -41,7 +41,7 @@ interface ImageJobRow {
   lease_until: string | null; lease_attempts: number; dispatch_attempts: number; next_dispatch_at: string
   created_at: string; updated_at: string; completed_at: string | null
 }
-interface ProviderResult { model: string; value: unknown; checkpoint?: boolean }
+interface ProviderResult { model: string; value: unknown; usage?: Record<string, number>; checkpoint?: boolean }
 export interface ImageQuota { limit: number; used: number; remaining: number; resets_at: string }
 export type ImageJobStatusResponse = {
   job_id: string; status: JobStatus; stage: string; error_code: string | null
