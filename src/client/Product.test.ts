@@ -329,6 +329,17 @@ describe('Phase 4 authenticated product UI', () => {
   expect(container.textContent).toContain('已完成 7 次複習')
   expect(container.textContent).toContain('127')
  })
+ it('moves backward and forward without recording a review', async () => {
+  await renderAt('cards')
+  const word = () => container.querySelector('h2')?.textContent
+  const first = word()
+  expect(first).toBeTruthy()
+  await click(button('上一張'))
+  expect(word()).not.toBe(first)
+  await click(button('下一張'))
+  expect(word()).toBe(first)
+  expect(requests('/reviews')).toHaveLength(0)
+ })
  it('resets a single-card visit on Next without generating a review', async () => {
   server.home.cards = server.home.cards.slice(0, 1)
   await renderAt('cards'); await click(button('翻面')); await click(button('完成複習'))
