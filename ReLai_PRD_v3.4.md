@@ -1,5 +1,7 @@
 # ReLai（哩來語感特訓）— 產品需求與架構綱要 PRD v3.4
 
+> **Internal Beta** 僅供內部人員使用。本版以 Vocabulary 為主，Error Log AI 延至下一版 #123。以下長期規劃以此範圍為準，無須公開上架或正式封測發布。
+
 **文件版本**：v3.4（CEFR-J A1–B2 schema 同步版）
 
 **品牌歸屬**：哩來愛爾蘭（@lilaiireland）  

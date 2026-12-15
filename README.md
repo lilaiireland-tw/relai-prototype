@@ -1,6 +1,8 @@
 # ReLai（哩來語感特訓）
 
-ReLai 是「哩來愛爾蘭」面向在愛爾蘭學英文的臺灣學習者所開發的封閉測試（Closed Beta）原型。產品目標是把使用者接觸的單字與英文錯誤整理成值得反覆複習的卡片。D1 repository、CEFR-J 匯入工具、starter bootstrap 與產品 API 已建立；前端 onboarding、首頁、卡片、Error Log、統計與設定已接入 authenticated API。
+> **Internal Beta** 僅供內部人員使用。本版以 Vocabulary 為主，Error Log AI 延至下一版 #123。以下長期規劃以此範圍為準，無須公開上架或正式封測發布。
+
+ReLai 是「哩來愛爾蘭」面向在愛爾蘭學英文的臺灣學習者所開發的內部測試原型。產品目標是把使用者接觸的單字與英文錯誤整理成值得反覆複習的卡片。D1 repository、CEFR-J 匯入工具、starter bootstrap 與產品 API 已建立；前端 onboarding、首頁、卡片、Error Log、統計與設定已接入 authenticated API。
 
 ## 目前已實作的應用程式
 
