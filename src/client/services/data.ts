@@ -1,3 +1,4 @@
+import { cacheCards } from '../lib/offline'
 import { apiClient, ApiError } from '../lib/api'
 import type { CardFilter, Flashcard, HomeData } from './types'
 
@@ -8,7 +9,10 @@ async function listCards(filter: CardFilter = 'all'): Promise<Flashcard[]> {
  do {
   const page = await apiClient.listCards(filter, cursor)
   cards.push(...page.cards)
-  if (page.next_cursor === null) return cards
+  if (page.next_cursor === null) {
+   if (filter === 'all' || filter === 'vocabulary') cacheCards(cards)
+   return cards
+  }
   if (seen.has(page.next_cursor)) throw new ApiError('invalid-response', '卡片分頁回應不正確，請重試。')
   seen.add(page.next_cursor)
   cursor = page.next_cursor

@@ -32,7 +32,9 @@ it('centralizes all client fetch calls in the API module, never components or pa
         const checked = path === join(clientRoot, 'lib', 'accent.ts')
           ? text.replace("localStorage.getItem('relai.accent')", '').replace("localStorage.setItem('relai.accent', next)", '')
           : text
-        expect(checked).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|\bBearer\b|\bJWT\b|Authorization/)
+        const storage = path === join(clientRoot, 'lib', 'offline.ts')
+          ? checked.replace("indexedDB.open('relai-review', 1)", '') : checked
+        expect(storage).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|\bBearer\b|\bJWT\b|Authorization/)
       }
       expect(text).not.toMatch(/DemoSession/)
       if (!path.includes(`${join('client', 'testing')}`)) {

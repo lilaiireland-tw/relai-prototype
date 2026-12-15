@@ -1,1 +1,6 @@
+/relaiapp/sw.js /sw.js 200
+/relaiapp/manifest.webmanifest /manifest.webmanifest 200
+/relaiapp/icon.svg /icon.svg 200
+/relaiapp/notices.txt /notices.txt 200
+/relaiapp/ipa-licenses.txt /ipa-licenses.txt 200
 /relaiapp/assets/* /assets/:splat 200

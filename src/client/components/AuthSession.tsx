@@ -1,3 +1,5 @@
+import OfflineReview from './OfflineReview'
+import { onAccountChange, setOwner } from '../lib/offline'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useNavigate } from 'react-router'
 import { ApiError, apiClient, type AuthUser } from '../lib/api'
@@ -16,17 +18,20 @@ const AuthSession = createContext<{
 
 export function AuthSessionProvider({ children }: { children: ReactNode }) {
  const [state, setState] = useState<AuthState>({ status: 'loading', user: null })
+ const [offline, setOffline] = useState(!navigator.onLine)
  const [notice, setNotice] = useState('')
  const generation = useRef(0)
  const refreshGeneration = useRef(0)
  const navigate = useNavigate()
  const retry = useCallback(async () => {
   const current = ++generation.current
+  setOffline(false)
   setState({ status: 'loading', user: null })
   try {
    const { user } = await apiClient.me()
    if (current === generation.current) setState({ status: 'authenticated', user })
   } catch (error) {
+   if (current === generation.current && error instanceof ApiError && error.kind === 'network' && !navigator.onLine) setOffline(true)
    if (current === generation.current) setState({ status: error instanceof ApiError && error.status === 401 ? 'unauthenticated' : 'error', user: null })
   }
  }, [])
@@ -50,9 +55,24 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
    ++generation.current
    setState({ status: 'unauthenticated', user: null })
   })
-  void retry()
-  return () => { ++generation.current; unsubscribe() }
+  const reconnect = () => { void retry() }
+  const disconnect = () => setOffline(true)
+  const reset = onAccountChange(() => window.location.reload())
+  window.addEventListener('online', reconnect)
+  window.addEventListener('offline', disconnect)
+  if (navigator.onLine) reconnect()
+  return () => {
+   ++generation.current
+   unsubscribe()
+   reset()
+   window.removeEventListener('online', reconnect)
+   window.removeEventListener('offline', disconnect)
+  }
  }, [retry])
+ useEffect(() => {
+  if (state.status === 'authenticated') setOwner(state.user.must_change_password ? null : state.user.id)
+  if (state.status === 'unauthenticated') setOwner(null)
+ }, [state])
  // Recheck session and password requirements when returning to the app.
  useEffect(() => {
   if (state.status !== 'authenticated') return
@@ -60,6 +80,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
   window.addEventListener('focus', check)
   return () => window.removeEventListener('focus', check)
  }, [state.status, refresh])
+ if (offline) return <OfflineReview reconnect={() => void retry()} />
  return <AuthSession.Provider value={{ state, notice, retry,
   async login(username, password) {
    const current = ++generation.current
@@ -94,6 +115,7 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
    void navigate('/home', { replace: true })
   },
   async logout() {
+   setOwner(null)
    const current = ++generation.current
    setState({ status: 'loading', user: null })
    try { await apiClient.logout(); if (current === generation.current) setNotice('') }
