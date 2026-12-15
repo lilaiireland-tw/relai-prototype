@@ -1,24 +1,15 @@
+import { useAccent } from '../lib/accent'
 import { useEffect, useState } from 'react'
 import { Volume2 } from 'lucide-react'
 
-function useAccent() {
- const [accent, setAccent] = useState<'UK' | 'US'>(() => {
-  try { return localStorage.getItem('relai.accent') === 'US' ? 'US' : 'UK' } catch { return 'UK' }
- })
- function change(next: 'UK' | 'US') {
-  setAccent(next)
-  try { localStorage.setItem('relai.accent', next) } catch { /* Storage may be disabled. */ }
- }
- return [accent, change] as const
-}
-
 export function AccentSetting() {
  const [accent, change] = useAccent()
- return <label className="mt-5 flex items-center justify-between text-sm">發音偏好（此裝置）
-  <select className="rounded-lg bg-card-gray p-2" value={accent} onChange={event => change(event.target.value === 'US' ? 'US' : 'UK')}>
-   <option value="UK">英式 UK</option><option value="US">美式 US</option>
-  </select>
- </label>
+ return <fieldset className="mt-5 flex gap-4 text-sm">
+  <legend className="mb-2">發音偏好（此裝置）</legend>
+  {(['UK', 'US'] as const).map(value => <label key={value}>
+   <input type="radio" name="accent" checked={accent === value} onChange={() => change(value)} /> {value === 'UK' ? '英式 UK' : '美式 US'}
+  </label>)}
+ </fieldset>
 }
 
 export default function Pronunciation({ word, ipa }: { word: string; ipa: { UK: string; US: string } }) {
