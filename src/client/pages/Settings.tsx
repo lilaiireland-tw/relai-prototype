@@ -41,6 +41,17 @@ export default function Settings() {
     <button disabled={busy} className="h-12 rounded-xl bg-irish-green font-semibold text-white disabled:opacity-60">{busy ? '正在儲存…' : '儲存設定'}</button>
    </form>
    <Link to="/change-password" className="mt-6 inline-block text-sm text-irish-green">變更密碼</Link>
+   <details className="mt-5 text-sm text-text-secondary">
+    <summary className="cursor-pointer text-irish-green">版權與授權聲明</summary>
+    <div className="mt-3 space-y-3 rounded-xl bg-card-gray p-4 leading-relaxed">
+     <p>© ReLai／哩來愛爾蘭。品牌與原創內容保留所有權利（正式權利人名稱待 PO 確認）。第三方內容權利歸各權利人。</p>
+     <p>本字庫以 CEFR-J 為基礎，由 ReLai 整理並補充繁中釋義、例句等內容。原始字庫權利歸 Tono Laboratory。</p>
+     <p lang="en">The CEFR-J Wordlist Version 1.6. Compiled by Yukio Tono, Tokyo University of Foreign Studies. Retrieved from <a className="break-all underline" href="https://www.cefr-j.org/download.html">https://www.cefr-j.org/download.html</a> on 2026-10-01.</p>
+     <p>圖示採用 Lucide，字型使用系統字型。Google Gemini 提供 AI 服務，Cloudflare 提供雲端服務。</p>
+     <a className="block underline" href={import.meta.env.BASE_URL + 'notices.txt'}>第三方軟體授權全文</a>
+     <button type="button" className="text-irish-green" onClick={event => event.currentTarget.closest('details')?.removeAttribute('open')}>返回設定</button>
+    </div>
+   </details>
   </main><BottomNav />
  </div>
 }
