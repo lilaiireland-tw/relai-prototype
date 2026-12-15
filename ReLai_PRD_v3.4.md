@@ -469,6 +469,14 @@ last_login_at TEXT
 must_change_password INTEGER NOT NULL DEFAULT 0
 ```
 
+## `ipa_dictionary`
+
+```text
+headword TEXT PK
+uk TEXT NOT NULL
+us TEXT NOT NULL
+```
+
 ## `sessions`
 
 ```text

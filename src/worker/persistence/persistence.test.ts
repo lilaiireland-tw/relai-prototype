@@ -60,6 +60,7 @@ describe('users and sessions persistence', () => {
       '0003_add_cefr_j_vocabulary_foundation.sql', '0004_normalize_vocabulary_ownership.sql',
       '0005_canonical_sense_aware_vocabulary.sql', '0006_durable_image_vocabulary_jobs.sql',
       '0007_image_storage_cleanup_cursor.sql', '0008_image_active_sessions.sql',
+      '0009_ipa_dictionary.sql',
     ])
     const legacy = new DatabaseSync(':memory:')
     try {

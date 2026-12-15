@@ -4,6 +4,7 @@ import { usagePatternSchema } from '../../shared/usage-pattern'
 
 const nullableText = z.string().nullable()
 export const cardSchema = z.object({
+ ipa: z.object({ UK: z.string(), US: z.string() }).optional(),
  id: z.string(), user_id: z.string(), source_item_id: nullableText,
  card_type: z.enum(['vocabulary', 'error_log']), front_content: z.string(), back_content: z.string(),
  part_of_speech: nullableText, zh_tw_definition: nullableText, english_example: nullableText.optional(),

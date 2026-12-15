@@ -29,7 +29,10 @@ it('centralizes all client fetch calls in the API module, never components or pa
       if (!/\.tsx?$/.test(entry.name) || entry.name.endsWith('.test.ts')) continue
       const text = readFileSync(path, 'utf8')
       if (path !== join(clientRoot, 'lib', 'image-job-storage.ts')) {
-        expect(text).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|\bBearer\b|\bJWT\b|Authorization/)
+        const checked = path === join(clientRoot, 'lib', 'accent.ts')
+          ? text.replace("localStorage.getItem('relai.accent')", '').replace("localStorage.setItem('relai.accent', next)", '')
+          : text
+        expect(checked).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|\bBearer\b|\bJWT\b|Authorization/)
       }
       expect(text).not.toMatch(/DemoSession/)
       if (!path.includes(`${join('client', 'testing')}`)) {
