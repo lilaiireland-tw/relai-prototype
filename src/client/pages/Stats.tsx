@@ -1,3 +1,5 @@
+import { onReviewsSynced } from '../lib/offline'
+import { useEffect } from 'react'
 import { Link } from 'react-router'
 import { clientData } from '../services/data'
 import { useClientData } from '../services/useClientData'
@@ -6,6 +8,7 @@ import BottomNav from '../components/BottomNav'
 
 export default function Stats() {
  const { data, loading, error, reload } = useClientData(clientData.getStats)
+ useEffect(() => onReviewsSynced(reload), [reload])
  return <div className="flex flex-1 flex-col">
   <main className="flex-1 p-5 pt-6" data-source="api">
    <h1 className="text-xl font-bold">學習統計</h1>

@@ -153,6 +153,14 @@ describe('authenticated canonical image vocabulary', () => {
     expect(await (await send(suggestion.source_context)).json()).toMatchObject({ cards: [{ front_content: 'curious' }] })
     await send(suggestion.source_context)
     expect(sqlite.prepare('SELECT user_id FROM flashcards').all()).toEqual([{ user_id: 'reader' }])
+    const burst = await Promise.all(Array.from({ length: 8 }, () => send('unrelated')))
+    expect(burst.filter(response => response.status === 200)).toHaveLength(7)
+    expect(burst.filter(response => response.status === 429)).toHaveLength(1)
+    model.mockClear()
+    expect((await send('unrelated')).status).toBe(429)
+    expect(model).not.toHaveBeenCalled()
+    expect((await send('unrelated', await session('second'))).status).toBe(200)
+    expect(sqlite.prepare('SELECT count(*) AS n FROM image_vocabulary_jobs').get()).toEqual({ n: 0 })
   })
 
   function save(cookie: string, sourceId: string, items: VocabularySelection[]) {

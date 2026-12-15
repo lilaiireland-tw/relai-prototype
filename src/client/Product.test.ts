@@ -313,6 +313,44 @@ describe('Phase 4 authenticated product UI', () => {
   expect(requests('/cards')).toHaveLength(0)
   await click(button('重試')); expect(container.textContent).toContain('今日進度')
  })
+ it('resumes pending reviews after expiry and refreshes progress once for the same owner', async () => {
+  const event = { client_event_id: crypto.randomUUID(), card_id: 'vocab-1', review_result: 'viewed' } as const
+  let stored: unknown = { owner: 'owner', cards: server.home.cards, pending: [event] }
+  // Provide only the single-record IndexedDB operations used by offline review.
+  vi.stubGlobal('indexedDB', { open() {
+   const tx = { oncomplete: () => {}, objectStore: () => ({
+    get() {
+     const read = { result: stored, onsuccess: () => {} }
+     queueMicrotask(() => { read.onsuccess(); tx.oncomplete() })
+     return read
+    },
+    put(value: unknown) { stored = value },
+    delete() { stored = undefined },
+   }) }
+   const request = { result: { transaction: () => tx, close() {} }, onsuccess: () => {} }
+   queueMicrotask(() => request.onsuccess())
+   return request
+  } })
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }))
+  await renderAt('home')
+  expect(stored).toEqual({ owner: 'owner', cards: [], pending: [event] })
+  expect(requests('/reviews')).toHaveLength(0)
+  const { setOwner, suspendOwner, enqueue, cacheCards } = await import('./lib/offline')
+  await refreshAt('home')
+  expect(requests('/reviews', 'POST')).toHaveLength(1)
+  expect(JSON.parse(String(requests('/reviews')[0][1]?.body))).toEqual(event)
+  expect(stored).toMatchObject({ pending: [] })
+  expect(container.textContent).toContain('已完成 7 次複習')
+  await act(async () => {
+   cacheCards([{ ...server.home.cards[0], user_id: 'owner' }])
+   await suspendOwner()
+   await setOwner('second')
+   await expect(enqueue('owner', event)).rejects.toThrow()
+   expect(stored).toEqual({ owner: 'second', cards: [], pending: [] })
+   await setOwner(null)
+   expect(stored).toBeUndefined()
+  })
+ })
  it('keeps flip, view, next and filters read-only; completion refreshes real progress', async () => {
   await renderAt('cards')
   expect(button('完成複習').disabled).toBe(true)

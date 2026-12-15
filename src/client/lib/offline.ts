@@ -35,9 +35,19 @@ export function onAccountChange(reset: () => void) {
 }
 
 let active: string | null = null
+// Authentication expired. Hide cached content but retain event IDs for the same account.
+export function suspendOwner() {
+ active = null
+ return update(data => {
+  if (!data?.cards.length) return data
+  channel?.postMessage('clear')
+  return { ...data, cards: [] }
+ }).catch(() => undefined)
+}
+
 export function setOwner(owner: string | null) {
  active = owner
- void update(data => {
+ return update(data => {
   if (owner && data?.owner === owner) return data
   if (data) channel?.postMessage('clear')
   return owner ? { owner, cards: [], pending: [] } : undefined
@@ -61,18 +71,27 @@ export async function enqueue(owner: string, input: ReviewInput) {
  if (navigator.onLine && active === owner) void sync(owner).catch(() => {})
 }
 
+export function onReviewsSynced(refresh: () => void) {
+ window.addEventListener('relai:reviews-synced', refresh)
+ return () => window.removeEventListener('relai:reviews-synced', refresh)
+}
+
 async function sync(owner: string) {
  const data = await snapshot()
  if (data?.owner !== owner) return
+ let uploaded = false
  for (const event of data.pending) {
-  if (active !== owner || !navigator.onLine) return
-  try { await apiClient.completeReview(event) }
+  if (active !== owner || !navigator.onLine) break
+  try {
+   await apiClient.completeReview(event)
+   uploaded = true
+  }
   catch (error) {
    // A card deleted on another device cannot be reviewed.
-   if (!(error instanceof ApiError && error.status === 404)) return
+   if (!(error instanceof ApiError && error.status === 404)) break
   }
   await update(current => current?.owner === owner
    ? { ...current, pending: current.pending.filter(item => item.client_event_id !== event.client_event_id) } : current)
  }
+ if (uploaded && active === owner) window.dispatchEvent(new Event('relai:reviews-synced'))
 }
-

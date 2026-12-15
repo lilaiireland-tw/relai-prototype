@@ -7,7 +7,7 @@ import type { AuthEnv } from '../auth/types'
 import { requireAuth, requirePasswordChanged } from '../middleware/auth'
 import { createRepositories } from '../persistence'
 import { saveVocabulary, listVocabularyReviewCandidates, reviewVocabularyCandidate, type VocabularySaveResult } from '../persistence/vocabulary'
-import { abandonImageJob, currentImageJob, acceptImageJob, imageJobStatus, imageQuota, recoverFailedImageJob } from '../services/image-vocabulary-jobs'
+import { abandonImageJob, currentImageJob, acceptImageJob, imageJobStatus, imageQuota, imageQuotaWindow, recoverFailedImageJob } from '../services/image-vocabulary-jobs'
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 64 * 1024
@@ -93,18 +93,26 @@ vocabulary.post('/text', bodyLimit({ maxSize: 16_384 }), async c => {
     .safeParse(await c.req.json().catch(() => null))
   if (!input.success) return c.json({ error: { code: 'INVALID_INPUT', message: 'Enter English text.' } }, 400)
   const userId = c.get('user').id
+  // Reserve before any paid request. The source PK bounds the scan to this user's Dublin day.
+  const now = new Date()
+  const at = now.toISOString()
+  const prefix = `text:${imageQuotaWindow(now).quotaDate}:${encodeURIComponent(userId)}:`
+  const sourceId = prefix + crypto.randomUUID()
+  const reservation = await c.env.DB.prepare(`INSERT INTO source_items
+    (id,user_id,source_type,processing_status,created_at,updated_at)
+    SELECT ?,?,'text','reserved',?,?
+    WHERE (SELECT COUNT(*) FROM source_items WHERE id >= ? AND id < ?) < 10`)
+    .bind(sourceId, userId, at, at, prefix, prefix + 'g').run()
+  if (!reservation.success) throw new Error('Could not reserve text request.')
+  if (!reservation.meta.changes) return c.json({ error: { code: 'TEXT_DAILY_LIMIT', message: 'Daily text limit reached.' } }, 429)
   const recognized = await extractVocabularyFromText(input.data.text, c.env)
+  const source = await c.env.DB.prepare(`UPDATE source_items SET processing_status = ?, ai_model = ?, updated_at = ?
+    WHERE id = ? AND user_id = ?`).bind(recognized ? 'processed' : 'failed', recognized?.model ?? null,
+      new Date().toISOString(), sourceId, userId).run()
+  if (!source.success || !source.meta.changes) throw new Error('Could not update text source.')
   if (!recognized) return c.json({ error: { code: 'UNAVAILABLE', message: 'Recognition unavailable.' } }, 503)
   if (!recognized.suggestions.length) return c.json({ results: [], cards: [] })
   const plans = await prepareVocabulary(c.env.DB, recognized.suggestions, c.env, recognized.model, undefined, userId, 'gemini-text')
-  const sourceId = crypto.randomUUID()
-  const at = new Date().toISOString()
-  if (plans.some(plan => plan.kind === 'ready')) {
-    const source = await c.env.DB.prepare(`INSERT INTO source_items
-      (id,user_id,source_type,processing_status,ai_model,created_at,updated_at)
-      VALUES (?,?,'text','processed',?,?,?)`).bind(sourceId, userId, recognized.model, at, at).run()
-    if (!source.success) throw new Error('Could not save text source.')
-  }
   const results = await saveVocabulary(c.env.DB, userId, sourceId, plans, at)
   const repo = createRepositories(c.env.DB).flashcards
   const cards = await Promise.all(results.flatMap(result => result.status === 'saved' ? [repo.find(userId, result.card_id)] : []))

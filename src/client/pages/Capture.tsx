@@ -1,3 +1,4 @@
+import { ApiError } from '../lib/api'
 import { useState } from 'react'
 import { clientData } from '../services/data'
 import { Link } from 'react-router'
@@ -20,7 +21,10 @@ export default function Capture() {
     setMessage(`已新增 ${cards.length} 張單字卡。`)
    } else if (results.some(result => result.status === 'not_saved')) setMessage('建立失敗，請稍後再試。')
    else setMessage('沒有可新增的單字，請確認是否已收藏或提供更多英文語境。')
-  } catch { setMessage('無法確認結果，請先查看單字庫。') }
+  } catch (error) {
+   setMessage(error instanceof ApiError && error.status === 429
+    ? '今天的 10 次文字辨識已用完，愛爾蘭時間午夜重設。' : '無法確認結果，請先查看單字庫。')
+  }
   finally { setBusy(false) }
  }
  return <div className="flex flex-1 flex-col">
