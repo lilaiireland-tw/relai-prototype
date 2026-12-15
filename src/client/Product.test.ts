@@ -314,7 +314,7 @@ describe('Phase 4 authenticated product UI', () => {
   await click(button('重試')); expect(container.textContent).toContain('今日進度')
  })
  it('resumes pending reviews after expiry and refreshes progress once for the same owner', async () => {
-  const event = { client_event_id: crypto.randomUUID(), card_id: 'vocab-1', review_result: 'viewed' }
+  const event = { client_event_id: crypto.randomUUID(), card_id: 'vocab-1', review_result: 'viewed' } as const
   let stored: unknown = { owner: 'owner', cards: server.home.cards, pending: [event] }
   // Provide only the single-record IndexedDB operations used by offline review.
   vi.stubGlobal('indexedDB', { open() {
