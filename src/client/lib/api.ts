@@ -6,7 +6,7 @@ export const API_BASE_PATH = '/relaiapp/api/v1'
 type ApiPath = '/health' | '/auth/login' | '/auth/me' | '/auth/logout' | '/auth/change-password' |
  '/onboarding/level' | '/settings' | '/stats/summary' | '/reviews' | '/cards' | `/cards?${string}` | `/cards/${string}` |
  '/vocabulary/image-jobs' | '/vocabulary/image-jobs/quota' | `/vocabulary/image-jobs/${string}` |
- `/vocabulary/image-jobs/by-key/${string}` | '/vocabulary/save'
+ `/vocabulary/image-jobs/by-key/${string}` | '/vocabulary/save' | '/vocabulary/text'
 export function apiUrl(path: ApiPath): string {
   return `${API_BASE_PATH}${path}`
 }
@@ -81,6 +81,9 @@ export function createApiClient(transport: typeof fetch = (...args) => globalThi
   return {
     selectLevel(english_level: EnglishLevel) {
       return getJson('/onboarding/level', value => starterResponse.parse(value), { english_level })
+    },
+    submitTextVocabulary(text: string) {
+      return getJson('/vocabulary/text', value => vocabularySaveResponse.parse(value), { text }, 'POST', 150_000)
     },
     submitImageVocabulary(file: File, idempotencyKey: string): Promise<ImageJobAccepted> {
       const form = new FormData()

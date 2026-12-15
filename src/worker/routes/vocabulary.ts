@@ -1,9 +1,12 @@
+import { bodyLimit } from 'hono/body-limit'
+import { extractVocabularyFromText } from '../services/vocabulary-image'
+import { prepareVocabulary } from '../services/vocabulary-catalog'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/types'
 import { requireAuth, requirePasswordChanged } from '../middleware/auth'
 import { createRepositories } from '../persistence'
-import { listVocabularyReviewCandidates, reviewVocabularyCandidate, type VocabularySaveResult } from '../persistence/vocabulary'
+import { saveVocabulary, listVocabularyReviewCandidates, reviewVocabularyCandidate, type VocabularySaveResult } from '../persistence/vocabulary'
 import { abandonImageJob, currentImageJob, acceptImageJob, imageJobStatus, imageQuota, recoverFailedImageJob } from '../services/image-vocabulary-jobs'
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -84,6 +87,29 @@ async function readImage(request: Request): Promise<
 export const vocabulary = new Hono<AuthEnv>()
 vocabulary.use('*', requireAuth, requirePasswordChanged)
 vocabulary.use('*', async (c, next) => { c.header('Cache-Control', 'no-store'); await next() })
+
+vocabulary.post('/text', bodyLimit({ maxSize: 16_384 }), async c => {
+  const input = z.strictObject({ text: z.string().trim().min(1).max(2000).regex(/[a-z]/i) })
+    .safeParse(await c.req.json().catch(() => null))
+  if (!input.success) return c.json({ error: { code: 'INVALID_INPUT', message: 'Enter English text.' } }, 400)
+  const userId = c.get('user').id
+  const recognized = await extractVocabularyFromText(input.data.text, c.env)
+  if (!recognized) return c.json({ error: { code: 'UNAVAILABLE', message: 'Recognition unavailable.' } }, 503)
+  if (!recognized.suggestions.length) return c.json({ results: [], cards: [] })
+  const plans = await prepareVocabulary(c.env.DB, recognized.suggestions, c.env, recognized.model, undefined, userId, 'gemini-text')
+  const sourceId = crypto.randomUUID()
+  const at = new Date().toISOString()
+  if (plans.some(plan => plan.kind === 'ready')) {
+    const source = await c.env.DB.prepare(`INSERT INTO source_items
+      (id,user_id,source_type,processing_status,ai_model,created_at,updated_at)
+      VALUES (?,?,'text','processed',?,?,?)`).bind(sourceId, userId, recognized.model, at, at).run()
+    if (!source.success) throw new Error('Could not save text source.')
+  }
+  const results = await saveVocabulary(c.env.DB, userId, sourceId, plans, at)
+  const repo = createRepositories(c.env.DB).flashcards
+  const cards = await Promise.all(results.flatMap(result => result.status === 'saved' ? [repo.find(userId, result.card_id)] : []))
+  return c.json({ results, cards: cards.filter(card => card !== null) })
+})
 
 vocabulary.get('/image-jobs/quota', async c => c.json(await imageQuota(c.env.DB, c.get('user').id)))
 

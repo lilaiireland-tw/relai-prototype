@@ -136,6 +136,25 @@ describe('authenticated canonical image vocabulary', () => {
     }, { DB: db, AUTH_PEPPER: 'synthetic', ...bindings })
   }
 
+  it('text vocabulary saves only authenticated grounded suggestions once', async () => {
+    const cookie = await session('reader')
+    const send = (text: string, auth = cookie) => app.request('https://example.test/relaiapp/api/v1/vocabulary/text', {
+      method: 'POST', headers: { Cookie: auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+    }, { DB: db, AUTH_PEPPER: 'synthetic', ...bindings })
+    const model = vi.fn<typeof fetch>().mockImplementation(async () => modelOutput({
+      version: 2, outcome: 'english', suggestions: [{ ...suggestion, contextual_support: 'clear' }],
+    }))
+    vi.stubGlobal('fetch', model)
+    expect((await send('hello', '')).status).toBe(401)
+    expect((await send(' ')).status).toBe(400)
+    expect(model).not.toHaveBeenCalled()
+    addCatalog(suggestion, completeContent)
+    expect(await (await send('unrelated')).json()).toMatchObject({ cards: [] })
+    expect(await (await send(suggestion.source_context)).json()).toMatchObject({ cards: [{ front_content: 'curious' }] })
+    await send(suggestion.source_context)
+    expect(sqlite.prepare('SELECT user_id FROM flashcards').all()).toEqual([{ user_id: 'reader' }])
+  })
+
   function save(cookie: string, sourceId: string, items: VocabularySelection[]) {
     return app.request('https://example.test/relaiapp/api/v1/vocabulary/save', {
       method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' },

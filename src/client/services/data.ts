@@ -26,6 +26,7 @@ export const clientData = {
  getSettings: apiClient.getSettings,
  updateSettings: apiClient.updateSettings,
  selectLevel: apiClient.selectLevel,
+ submitTextVocabulary: apiClient.submitTextVocabulary,
  submitImageVocabulary: apiClient.submitImageVocabulary,
  getImageQuota: apiClient.getImageQuota,
  getImageJob: apiClient.getImageJob,
