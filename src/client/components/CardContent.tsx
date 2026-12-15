@@ -1,3 +1,4 @@
+import Pronunciation from './Pronunciation'
 import { ArrowDown, CheckCircle2, XCircle } from 'lucide-react'
 import type { Flashcard } from '../services/types'
 
@@ -25,6 +26,7 @@ export default function CardContent({ card, flipped }: { card: Flashcard; flippe
    <div aria-hidden={flipped} className="flip-card-face absolute inset-0 flex flex-col rounded-2xl border border-gray-100 bg-card-gray p-5 sm:p-8">
     <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
      <h2 className="break-words text-3xl font-bold leading-tight text-irish-green sm:text-4xl">{card.front_content}</h2>
+     {!flipped && card.ipa && <Pronunciation word={card.front_content} ipa={card.ipa} />}
      <p className="text-base text-text-secondary">{card.part_of_speech}</p>
     </div>
    </div>
