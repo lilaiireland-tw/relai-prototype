@@ -123,6 +123,20 @@ function addCatalog(sqlite: DatabaseSync, id: string, item: VocabularySuggestion
 describe('durable image vocabulary jobs', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('keeps only reported token counts in the existing checkpoint', async () => {
+    const { sqlite, env } = environment()
+    try {
+      const output = await modelOutput({ version: 2, outcome: 'unreadable', suggestions: [] }).json()
+      vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+        ...output, usage: { total_input_tokens: 4, total_output_tokens: 0, total_tokens: -1, private_text: 'omit' },
+      })))
+      const { job } = await acceptImageJob(env, 'owner', crypto.randomUUID(), image, 'image/png', now)
+      await processImageJob(env, job.job_id, () => now)
+      const row = sqlite.prepare('SELECT provider_results_json FROM image_vocabulary_jobs WHERE job_id = ?').get(job.job_id)
+      expect(JSON.parse(String(row?.provider_results_json)).recognition.usage).toEqual({ total_input_tokens: 4, total_output_tokens: 0 })
+    } finally { sqlite.close() }
+  })
+
   it.each(['no_english', 'unreadable'] as const)('completes %s as a normal empty outcome with no enrichment', async outcome => {
     const { sqlite, env, objects } = environment()
     try {
