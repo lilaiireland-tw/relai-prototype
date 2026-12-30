@@ -22,9 +22,5 @@ export function createUserStatsRepository(db: PersistenceDatabase) {
         .bind(counters.streak_days, counters.longest_streak, counters.total_cards_created,
           counters.total_reviews, counters.last_active_date, updatedAt, userId))
     },
-    updateLastActiveDate(userId: string, lastActiveDate: string, updatedAt: string) {
-      return mutate(db.prepare(`UPDATE user_stats SET last_active_date = ?, updated_at = ? WHERE user_id = ?`)
-        .bind(lastActiveDate, updatedAt, userId))
-    },
   }
 }

@@ -284,4 +284,74 @@ describe('authenticated product APIs', () => {
     expect(dublinAfterSecond).toMatchObject({ today_completed_reviews: 2, daily_goal_completed: true, streak_days: 2, total_reviews: 3 })
     expect(count('review_events')).toBe(3)
   })
+
+  it('recomputes current streak when two old local days merge into one new local day and preserves longest_streak', async () => {
+    // Asia/Taipei: 2026-10-02T15:30Z is 10/2 23:30; 2026-10-02T16:30Z is 10/3 00:30 -> streak = 2.
+    vi.setSystemTime(new Date('2026-10-02T15:30:00.000Z'))
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Asia/Taipei', daily_goal: 2 })).status).toBe(200)
+    expect((await request('/reviews', owner, 'POST', event('a', '123e4567-e89b-42d3-a456-426614174030'))).status).toBe(201)
+    vi.setSystemTime(new Date('2026-10-02T16:30:00.000Z'))
+    expect((await request('/reviews', owner, 'POST', event('b', '123e4567-e89b-42d3-a456-426614174031'))).status).toBe(201)
+    expect(await (await request('/stats/summary')).json()).toMatchObject({
+      today_completed_reviews: 1, streak_days: 2, longest_streak: 2, total_reviews: 2,
+    })
+
+    // Europe/Dublin: both 15:30Z (16:30) and 16:30Z (17:30) fall on 2026-10-02 -> current streak = 1, today = 2.
+    vi.setSystemTime(new Date('2026-10-02T17:00:00.000Z'))
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Europe/Dublin' })).status).toBe(200)
+    expect(await (await request('/stats/summary')).json()).toMatchObject({
+      today_completed_reviews: 2, daily_goal_completed: true, streak_days: 1, longest_streak: 2, total_reviews: 2,
+    })
+    expect(count('review_events')).toBe(2)
+
+    // Switching back to Asia/Taipei splits them back across Oct 2 and Oct 3 -> current streak = 2.
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Asia/Taipei' })).status).toBe(200)
+    expect(await (await request('/stats/summary')).json()).toMatchObject({
+      today_completed_reviews: 1, streak_days: 2, longest_streak: 2, total_reviews: 2,
+    })
+    expect(count('review_events')).toBe(2)
+  })
+
+  it('rolls back timezone and stats atomically on mid-update failure and refuses stale concurrent overwrites', async () => {
+    vi.setSystemTime(new Date('2026-10-02T15:30:00.000Z'))
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Asia/Taipei', daily_goal: 2 })).status).toBe(200)
+    expect((await request('/reviews', owner, 'POST', event('a', '123e4567-e89b-42d3-a456-426614174040'))).status).toBe(201)
+    vi.setSystemTime(new Date('2026-10-02T16:30:00.000Z'))
+    expect((await request('/reviews', owner, 'POST', event('b', '123e4567-e89b-42d3-a456-426614174041'))).status).toBe(201)
+
+    // Simulate failure during the second statement of the atomic batch (user_settings update).
+    sqlite.exec(`CREATE TRIGGER fail_settings_tz BEFORE UPDATE ON user_settings
+      BEGIN SELECT RAISE(ABORT, 'synthetic settings failure'); END`)
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Europe/Dublin' })).status).toBe(500)
+    sqlite.exec('DROP TRIGGER fail_settings_tz')
+
+    // Neither user_settings nor user_stats should be partially updated.
+    expect(sqlite.prepare("SELECT timezone FROM user_settings WHERE user_id = 'owner'").get())
+      .toEqual({ timezone: 'Asia/Taipei' })
+    expect(sqlite.prepare("SELECT streak_days, last_active_date, total_reviews FROM user_stats WHERE user_id = 'owner'").get())
+      .toEqual({ streak_days: 2, last_active_date: '2026-10-03', total_reviews: 2 })
+
+    // Simulate a concurrent review committing after a pre-read snapshot (expectedTotalReviews = 2).
+    const repos = createRepositories(db)
+    vi.setSystemTime(new Date('2026-10-03T17:00:00.000Z'))
+    expect((await request('/reviews', owner, 'POST', event('recent', '123e4567-e89b-42d3-a456-426614174042'))).status).toBe(201)
+    const staleResult = await repos.userSettings.updateWithStats(
+      'owner',
+      { timezone: 'Europe/Dublin' },
+      { streakDays: 1, lastActiveDate: '2026-10-02', expectedTotalReviews: 2 },
+      '2026-10-03T17:00:00.000Z',
+    )
+    expect(staleResult).toEqual({ status: 'conflict' })
+    // Newer review state and existing timezone must remain intact.
+    expect(sqlite.prepare("SELECT timezone FROM user_settings WHERE user_id = 'owner'").get())
+      .toEqual({ timezone: 'Asia/Taipei' })
+    expect(sqlite.prepare("SELECT streak_days, last_active_date, total_reviews FROM user_stats WHERE user_id = 'owner'").get())
+      .toEqual({ streak_days: 3, last_active_date: '2026-10-04', total_reviews: 3 })
+
+    // Retrying PATCH /settings now succeeds cleanly with all 3 reviews reflected under Europe/Dublin (Oct 2 & Oct 3 -> streak 2).
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Europe/Dublin' })).status).toBe(200)
+    expect(await (await request('/stats/summary')).json()).toMatchObject({
+      today_completed_reviews: 1, streak_days: 2, longest_streak: 3, total_reviews: 3,
+    })
+  })
 })

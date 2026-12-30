@@ -24,5 +24,35 @@ export function createUserSettingsRepository(db: PersistenceDatabase) {
         .bind(...fields.map(key => patch[key]!), updatedAt, userId).first<UserSettingsRow>()
       return row
     },
+    async updateWithStats(
+      userId: string,
+      patch: SettingsPatch,
+      stats: { streakDays: number; lastActiveDate: string | null; expectedTotalReviews: number },
+      updatedAt: string,
+    ): Promise<{ status: 'updated'; settings: UserSettingsRow } | { status: 'conflict' }> {
+      if (!db.batch) throw new Error('D1 batch is required for timezone settings update.')
+      const fields = (['daily_goal', 'timezone', 'english_level'] as const).filter(key => patch[key] !== undefined)
+      if (fields.length === 0) throw new Error('Empty settings update.')
+      const statements = [
+        db.prepare(`UPDATE user_stats
+          SET streak_days = ?, longest_streak = MAX(longest_streak, ?), last_active_date = ?, updated_at = ?
+          WHERE user_id = ? AND total_reviews = ?`)
+          .bind(stats.streakDays, stats.streakDays, stats.lastActiveDate, updatedAt, userId, stats.expectedTotalReviews),
+        db.prepare(`UPDATE user_settings
+          SET ${fields.map(key => `${key} = ?`).join(', ')}, updated_at = ?
+          WHERE user_id = ? AND changes() = 1`)
+          .bind(...fields.map(key => patch[key]!), updatedAt, userId),
+      ]
+      const results = await db.batch(statements)
+      if (results.length !== statements.length || results.some(result => !result.success)) {
+        throw new Error('Settings timezone update batch failed.')
+      }
+      if (results[0].meta.changes === 0 || results[1].meta.changes === 0) {
+        return { status: 'conflict' }
+      }
+      const row = await find(userId)
+      if (!row) throw new Error('Persistence settings update failed.')
+      return { status: 'updated', settings: row }
+    },
   }
 }

@@ -11,11 +11,19 @@ export function createReviewEventsRepository(db: PersistenceDatabase) {
       .bind(clientEventId, userId).first<ReviewEventRow>()
   return {
     findByClientEventId,
-    async latestTimestamp(userId: string): Promise<string | null> {
-      const row = await db.prepare(`SELECT reviewed_at FROM review_events
-        WHERE user_id = ? ORDER BY reviewed_at DESC LIMIT 1`)
-        .bind(userId).first<{ reviewed_at: string }>()
-      return row?.reviewed_at ?? null
+    async recentTimestampsDesc(userId: string, limit: number, beforeExclusive?: string): Promise<string[]> {
+      const statement = beforeExclusive
+        ? db.prepare(`SELECT reviewed_at FROM review_events
+            WHERE user_id = ? AND reviewed_at < ?
+            ORDER BY reviewed_at DESC
+            LIMIT ?`).bind(userId, beforeExclusive, limit)
+        : db.prepare(`SELECT reviewed_at FROM review_events
+            WHERE user_id = ?
+            ORDER BY reviewed_at DESC
+            LIMIT ?`).bind(userId, limit)
+      const result = await statement.all<{ reviewed_at: string }>()
+      if (!result.success) throw new Error('Persistence review lookup failed.')
+      return result.results.map(row => row.reviewed_at)
     },
     async timestampsInRange(userId: string, startInclusive: string, endExclusive: string): Promise<string[]> {
       const result = await db.prepare(`SELECT reviewed_at FROM review_events

@@ -14,7 +14,9 @@ test('runtime COUNT queries use their user-scoped indexes on isolated SQLite', (
     assert.match(plan('SELECT COUNT(*) FROM flashcards WHERE user_id = ?'), /idx_flashcards_user_id_/)
     assert.match(plan('SELECT COUNT(*) FROM review_events WHERE user_id = ? AND reviewed_at >= ? AND reviewed_at < ?'),
       /idx_review_events_user_id_reviewed_at/)
-    assert.match(plan('SELECT reviewed_at FROM review_events WHERE user_id = ? ORDER BY reviewed_at DESC LIMIT 1'),
+    assert.match(plan('SELECT reviewed_at FROM review_events WHERE user_id = ? ORDER BY reviewed_at DESC LIMIT ?'),
+      /idx_review_events_user_id_reviewed_at/)
+    assert.match(plan('SELECT reviewed_at FROM review_events WHERE user_id = ? AND reviewed_at < ? ORDER BY reviewed_at DESC LIMIT ?'),
       /idx_review_events_user_id_reviewed_at/)
     assert.match(plan(`SELECT id, username, display_name, role, is_active, cohort_source, created_at, updated_at, last_login_at
       FROM users ORDER BY username LIMIT 1001`), /USING INDEX sqlite_autoindex_users/)
