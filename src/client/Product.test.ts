@@ -446,31 +446,75 @@ describe('Phase 4 authenticated product UI', () => {
   expect(container.textContent).toContain('原句')
   await refreshAt('cards'); expect(container.textContent).toContain('serendipity')
  })
- it('shows real statistics and persists settings without bootstrapping or deleting cards', async () => {
+ it('shows real statistics and persists settings without manual timezone input, bootstrapping or deleting cards', async () => {
   await renderAt('stats')
   expect(container.textContent).toContain('最長連續'); expect(container.textContent).toContain('126')
   await refreshAt('settings')
+  expect(container.querySelector('input[name="timezone"]')).toBeNull()
   expect([...container.querySelectorAll('option')].map(option => option.value)).toEqual(['A1', 'A2', 'B1', 'B2'])
   await change('input[name="daily_goal"]', '20')
-  await change('input[name="timezone"]', 'Europe/Dublin')
   await change('select[name="english_level"]', 'B1'); await submit()
   expect(container.textContent).toContain('設定已儲存')
-  expect(requests('/settings', 'PATCH')[0][1]?.body).toBe(JSON.stringify({ daily_goal: 20, timezone: 'Europe/Dublin', english_level: 'B1' }))
+  expect(requests('/settings', 'PATCH')[0][1]?.body).toBe(JSON.stringify({ daily_goal: 20, english_level: 'B1' }))
   await refreshAt('settings')
   expect(container.querySelector<HTMLInputElement>('[name="daily_goal"]')?.value).toBe('20')
-  expect(container.querySelector<HTMLInputElement>('[name="timezone"]')?.value).toBe('Europe/Dublin')
   expect(container.querySelector<HTMLSelectElement>('[name="english_level"]')?.value).toBe('B1')
   expect(server.home.cards).toHaveLength(7)
   expect(requests('/onboarding/level')).toHaveLength(0)
   expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
  })
  it('does not post invalid settings and shows safe mutation failures for retry', async () => {
-  await renderAt('settings'); await change('input[name="timezone"]', 'invalid-zone'); await submit()
-  expect(container.textContent).toContain('有效時區'); expect(requests('/settings', 'PATCH')).toHaveLength(0)
-  await change('input[name="timezone"]', 'UTC')
+  await renderAt('settings'); await change('input[name="daily_goal"]', '0'); await submit()
+  expect(container.textContent).toContain('每日目標須為 1 到 100 次'); expect(requests('/settings', 'PATCH')).toHaveLength(0)
+  await change('input[name="daily_goal"]', '15')
   vi.mocked(fetch).mockImplementationOnce(async () => new Response('private backend', { status: 500 }))
   await submit(); expect(container.textContent).toContain('設定暫時無法儲存'); expect(container.textContent).not.toContain('private')
   await submit(); expect(container.textContent).toContain('設定已儲存')
+ })
+ it('auto-syncs browser IANA timezone on open, skips PATCH when unchanged, and updates after device timezone changes', async () => {
+  const originalResolved = Intl.DateTimeFormat.prototype.resolvedOptions
+  let browserTimezone = 'Europe/Dublin'
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+   return { ...originalResolved.call(this), timeZone: browserTimezone }
+  })
+  server.home.settings.timezone = 'UTC'
+  await renderAt('home')
+  expect(requests('/settings', 'PATCH')).toHaveLength(1)
+  expect(requests('/settings', 'PATCH')[0][1]?.body).toBe(JSON.stringify({ timezone: 'Europe/Dublin' }))
+  expect(container.textContent).toContain('Europe/Dublin')
+
+  // Reopening with the same timezone omits the PATCH request.
+  await refreshAt('home')
+  expect(requests('/settings', 'PATCH')).toHaveLength(1)
+
+  // Device timezone changes, reopening applies the new timezone.
+  browserTimezone = 'Asia/Taipei'
+  await refreshAt('home')
+  expect(requests('/settings', 'PATCH')).toHaveLength(2)
+  expect(requests('/settings', 'PATCH')[1][1]?.body).toBe(JSON.stringify({ timezone: 'Asia/Taipei' }))
+  expect(container.textContent).toContain('Asia/Taipei')
+ })
+ it('keeps existing timezone and loads Home normally when browser timezone is unavailable or sync fails', async () => {
+  const originalResolved = Intl.DateTimeFormat.prototype.resolvedOptions
+  let browserTimezone = 'Invalid/Timezone'
+  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+   return { ...originalResolved.call(this), timeZone: browserTimezone }
+  })
+  server.home.settings.timezone = 'Asia/Taipei'
+  await renderAt('home')
+  expect(requests('/settings', 'PATCH')).toHaveLength(0)
+  expect(container.textContent).toContain('今日進度')
+  expect(container.textContent).toContain('Asia/Taipei')
+
+  browserTimezone = 'Europe/Dublin'
+  const baseFetch = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+   if (String(url).endsWith('/settings') && init?.method === 'PATCH') return new Response('server error', { status: 500 })
+   return baseFetch(url, init)
+  })
+  await refreshAt('home')
+  expect(container.textContent).toContain('今日進度')
+  expect(container.textContent).toContain('Asia/Taipei')
  })
  it('shows loading, empty and retry states without stale filter cards or mock fallback', async () => {
   await renderAt('cards')

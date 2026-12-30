@@ -4,7 +4,7 @@ import type { AuthEnv } from '../auth/types'
 import { requireAuth, requirePasswordChanged } from '../middleware/auth'
 import { createRepositories } from '../persistence'
 import { ENGLISH_LEVELS } from '../persistence/starter-pack'
-import { invalidInput, parseJson } from './product-utils'
+import { invalidInput, localDate, parseJson } from './product-utils'
 
 const timezone = z.string().min(1).max(100).refine(value => {
   try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
@@ -35,5 +35,11 @@ settings.patch('/', async (c) => {
     return c.json({ error: { code: 'INITIAL_LEVEL_REQUIRED', message: 'Choose an initial level during onboarding.' } }, 409)
   }
   const row = await repos.userSettings.update(userId, input.data, at)
+  if (input.data.timezone && input.data.timezone !== current.timezone) {
+    const latestReviewedAt = await repos.reviewEvents.latestTimestamp(userId)
+    if (latestReviewedAt) {
+      await repos.userStats.updateLastActiveDate(userId, localDate(new Date(latestReviewedAt), input.data.timezone), at)
+    }
+  }
   return c.json({ settings: row })
 })

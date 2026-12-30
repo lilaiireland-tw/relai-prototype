@@ -255,4 +255,33 @@ describe('authenticated product APIs', () => {
     expect(count('flashcards')).toBe(5)
     expect(count('vocabulary_catalog')).toBe(4)
   })
+
+  it('keeps daily progress and streak consistent across midnight and timezone changes while preserving reviews', async () => {
+    // 2026-10-01T20:00:00Z is 2026-10-02 04:00 in Asia/Taipei, and 2026-10-01 21:00 in Europe/Dublin.
+    vi.setSystemTime(new Date('2026-10-01T20:00:00.000Z'))
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Asia/Taipei', daily_goal: 2 })).status).toBe(200)
+    expect((await request('/reviews', owner, 'POST', event('a', '123e4567-e89b-42d3-a456-426614174020'))).status).toBe(201)
+
+    // Cross midnight in Asia/Taipei (2026-10-02T16:30:00Z is 2026-10-03 00:30 in Asia/Taipei).
+    vi.setSystemTime(new Date('2026-10-02T16:30:00.000Z'))
+    const nextDayBeforeReview = await (await request('/stats/summary')).json()
+    expect(nextDayBeforeReview).toMatchObject({ today_completed_reviews: 0, streak_days: 1, total_reviews: 1 })
+    expect((await request('/reviews', owner, 'POST', event('b', '123e4567-e89b-42d3-a456-426614174021'))).status).toBe(201)
+    const nextDayAfterReview = await (await request('/stats/summary')).json()
+    expect(nextDayAfterReview).toMatchObject({ today_completed_reviews: 1, streak_days: 2, longest_streak: 2, total_reviews: 2 })
+
+    // Move westward to Europe/Dublin at 2026-10-02T17:00:00Z (2026-10-02 18:00 in Dublin).
+    // Both review 2 (2026-10-02T16:30Z -> Oct 2 Dublin) and current time are Oct 2 in Dublin;
+    // review 1 (2026-10-01T20:00Z -> Oct 1 Dublin) is Oct 1 in Dublin.
+    vi.setSystemTime(new Date('2026-10-02T17:00:00.000Z'))
+    expect((await request('/settings', owner, 'PATCH', { timezone: 'Europe/Dublin' })).status).toBe(200)
+    const dublinStats = await (await request('/stats/summary')).json()
+    expect(dublinStats).toMatchObject({ today_completed_reviews: 1, streak_days: 2, longest_streak: 2, total_reviews: 2 })
+
+    // Another review on the same Dublin day increments today_completed_reviews without resetting or double-counting streak.
+    expect((await request('/reviews', owner, 'POST', event('recent', '123e4567-e89b-42d3-a456-426614174022'))).status).toBe(201)
+    const dublinAfterSecond = await (await request('/stats/summary')).json()
+    expect(dublinAfterSecond).toMatchObject({ today_completed_reviews: 2, daily_goal_completed: true, streak_days: 2, total_reviews: 3 })
+    expect(count('review_events')).toBe(3)
+  })
 })
