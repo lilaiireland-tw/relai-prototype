@@ -15,4 +15,6 @@ test('protected direct navigation redirects; authenticated links retain basename
   await openCards(page)
   await page.getByRole('link', { name: '返回首頁' }).click()
   await expect(page).toHaveURL(/\/relaiapp\/home$/)
+  await expect(page.getByText('你的學習進度', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '歡迎來到 ReLai', exact: true })).toBeHidden()
 })

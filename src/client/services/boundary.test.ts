@@ -29,9 +29,14 @@ it('centralizes all client fetch calls in the API module, never components or pa
       if (!/\.tsx?$/.test(entry.name) || entry.name.endsWith('.test.ts')) continue
       const text = readFileSync(path, 'utf8')
       if (path !== join(clientRoot, 'lib', 'image-job-storage.ts')) {
-        const checked = path === join(clientRoot, 'lib', 'accent.ts')
+        let checked = path === join(clientRoot, 'lib', 'accent.ts')
           ? text.replace("localStorage.getItem('relai.accent')", '').replace("localStorage.setItem('relai.accent', next)", '')
           : text
+        if (path === join(clientRoot, 'lib', 'onboarding-tour-storage.ts')) {
+          checked = checked
+            .replace("window.localStorage.getItem(getOnboardingTourStorageKey(userId))", '')
+            .replace("window.localStorage.setItem(getOnboardingTourStorageKey(userId), 'done')", '')
+        }
         const storage = path === join(clientRoot, 'lib', 'offline.ts')
           ? checked.replace("indexedDB.open('relai-review', 1)", '') : checked
         expect(storage).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|\bBearer\b|\bJWT\b|Authorization/)
