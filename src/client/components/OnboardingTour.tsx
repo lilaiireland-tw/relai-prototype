@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BookOpen, Camera, Settings, Sparkles, X } from 'lucide-react'
-
-const STORAGE_KEY_PREFIX = 'relai:onboarding-tour:v1:'
+import { hasCompletedOnboardingTour, markOnboardingTourCompleted } from '../lib/onboarding-tour-storage'
 
 const TOUR_STEPS = [
   {
@@ -25,26 +24,6 @@ const TOUR_STEPS = [
     description: '在「設定」可調整每日目標、時區、英文級別與口音。已載入的字卡也能離線複習，恢復連線後會自動同步。',
   },
 ] as const
-
-export function getOnboardingTourStorageKey(userId: string) {
-  return `${STORAGE_KEY_PREFIX}${userId}`
-}
-
-export function hasCompletedOnboardingTour(userId: string): boolean {
-  try {
-    return window.localStorage.getItem(getOnboardingTourStorageKey(userId)) === 'done'
-  } catch {
-    return false
-  }
-}
-
-export function markOnboardingTourCompleted(userId: string): void {
-  try {
-    window.localStorage.setItem(getOnboardingTourStorageKey(userId), 'done')
-  } catch {
-    // Ignore storage access errors so the user can always continue using the app.
-  }
-}
 
 export function shouldAutoOpenOnboardingTour(userId: string, totalReviews: number): boolean {
   return totalReviews === 0 && !hasCompletedOnboardingTour(userId)
