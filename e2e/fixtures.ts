@@ -29,6 +29,9 @@ export const test = base.extend<{ login: () => Promise<void>; resetData: void; l
       // Credentials and login traffic are never recorded. Failure screenshots mask inputs.
       await context.tracing.start({ screenshots: true, snapshots: true, sources: false })
       tracing = true
+      const tour = page.getByRole('dialog', { name: '歡迎來到 ReLai', exact: true })
+      await tour.getByRole('button', { name: '略過新手教學', exact: true }).click()
+      await expect(tour).toBeHidden()
     })
     if (tracing) {
       const raw = testInfo.outputPath('raw-trace.zip')
