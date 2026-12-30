@@ -1,9 +1,11 @@
+import { detectBrowserTimezone } from '../lib/timezone'
 import { fixtureHome } from './fixtures'
 import type { CardPatch, EnglishLevel, Flashcard, ReviewInput, Settings } from '../services/types'
 
 // In-memory HTTP stand-in for component tests. API/repository tests use SQLite separately.
 export function productServer() {
  const home = structuredClone(fixtureHome)
+ home.settings.timezone = detectBrowserTimezone() ?? home.settings.timezone
  const events = new Set<string>()
  const jobId = '00000000-0000-4000-8000-000000000001'
  const suggestions = [

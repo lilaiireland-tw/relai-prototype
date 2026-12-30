@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { AuthEnv } from '../auth/types'
 import { requireAuth, requirePasswordChanged } from '../middleware/auth'
 import { createRepositories } from '../persistence'
-import { localDate } from './product-utils'
+import { localDate, previousDate } from './product-utils'
 
 export const stats = new Hono<AuthEnv>()
 stats.use('*', requireAuth, requirePasswordChanged)
@@ -23,8 +23,7 @@ stats.get('/summary', async (c) => {
   const todayCompletedReviews = timestamps.filter(timestamp =>
     localDate(new Date(timestamp), settings.timezone) === day).length
   const totalCards = await repos.flashcards.count(userId)
-  const streakDays = state.last_active_date === day || state.last_active_date ===
-    new Date(Date.parse(`${day}T00:00:00.000Z`) - 86400000).toISOString().slice(0, 10)
+  const streakDays = state.last_active_date === day || state.last_active_date === previousDate(day)
     ? state.streak_days : 0
   return c.json({ streak_days: streakDays, longest_streak: state.longest_streak,
     total_cards: totalCards, total_cards_created: state.total_cards_created,
