@@ -421,9 +421,18 @@ describe('migrated client under /relaiapp', () => {
     await renderAt('/relaiapp/unknown')
     expect(container.textContent).toContain('找不到頁面')
   })
-  it('shows real health loading/success independently of product data', async () => {
+  const adminUser = { ...user, role: 'admin' }
+  const adminAuthResponse = () => Response.json({ user: adminUser })
+  it('hides Worker health panel and skips /health request for non-admin users', async () => {
+    await renderAt('/relaiapp/home')
+    expect(container.querySelector('[aria-label="Worker 連線"]')).toBeNull()
+    expect(container.textContent).not.toContain('真實 API')
+    expect(container.textContent).not.toContain('health: ok')
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/health'))).toHaveLength(0)
+  })
+  it('shows real health loading/success independently of product data for admin users', async () => {
     let resolveHealth!: (value: Response) => void
-    vi.mocked(fetch).mockImplementation(url => String(url).endsWith('/auth/me') ? Promise.resolve(authResponse()) : String(url).endsWith('/health') ? new Promise<Response>(resolve => { resolveHealth = resolve }) : Promise.resolve(server.response(String(url))))
+    vi.mocked(fetch).mockImplementation(url => String(url).endsWith('/auth/me') ? Promise.resolve(adminAuthResponse()) : String(url).endsWith('/health') ? new Promise<Response>(resolve => { resolveHealth = resolve }) : Promise.resolve(server.response(String(url))))
     await renderAt('/relaiapp/home')
     const healthPanel = container.querySelector('[aria-label="Worker 連線"]')!
     expect(healthPanel.getAttribute('data-source')).toBe('api')
@@ -440,10 +449,10 @@ describe('migrated client under /relaiapp', () => {
     () => Promise.reject(new Error('private network detail')),
     async () => new Response('private server detail', { status: 503 }),
     async () => Response.json({ status: 'down' }),
-  ])('handles health failure independently and can retry the real request', async failure => {
+  ])('handles health failure independently and can retry the real request for admin users', async failure => {
     let failHealth = true
     vi.mocked(fetch).mockImplementation(url => {
-      if (String(url).endsWith('/auth/me')) return Promise.resolve(authResponse())
+      if (String(url).endsWith('/auth/me')) return Promise.resolve(adminAuthResponse())
       if (String(url).endsWith('/health') && failHealth) { failHealth = false; return failure() }
       return Promise.resolve(server.response(String(url)))
     })
@@ -456,14 +465,48 @@ describe('migrated client under /relaiapp', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toContain('health: ok')
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/health'))).toHaveLength(2)
   })
-  it('ignores a health result after navigating away from Home', async () => {
+  it('ignores a health result after navigating away from Home for admin users', async () => {
     let resolveHealth!: (value: Response) => void
-    vi.mocked(fetch).mockImplementation(url => String(url).endsWith('/auth/me') ? Promise.resolve(authResponse()) : String(url).endsWith('/health') ? new Promise<Response>(resolve => { resolveHealth = resolve }) : Promise.resolve(server.response(String(url))))
+    vi.mocked(fetch).mockImplementation(url => String(url).endsWith('/auth/me') ? Promise.resolve(adminAuthResponse()) : String(url).endsWith('/health') ? new Promise<Response>(resolve => { resolveHealth = resolve }) : Promise.resolve(server.response(String(url))))
     await renderAt('/relaiapp/home')
     await click(container.querySelector('nav a[href="/relaiapp/cards"]'))
     await act(() => resolveHealth(Response.json({ status: 'ok' })))
     expect(container.querySelector('[aria-label="Worker 連線"]')).toBeNull()
     expect(container.textContent).toContain('serendipity')
     expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith('/health'))).toHaveLength(1)
+  })
+  it('auto-opens onboarding tour only when total_reviews is 0 and persists completion per user', async () => {
+    localStorage.clear()
+    server.home.stats.total_reviews = 0
+    await renderAt('/relaiapp/home')
+    const dialog = container.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    expect(dialog?.textContent).toContain('新手教學 1 / 4')
+    await click(button('下一步'))
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('新手教學 2 / 4')
+    await click(button('下一步'))
+    await click(button('下一步'))
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('新手教學 4 / 4')
+    await click(button('開始學習'))
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(localStorage.getItem('relai:onboarding-tour:v1:test-user')).toBe('done')
+    await renderAt('/relaiapp/home')
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    localStorage.clear()
+  })
+  it('does not auto-open onboarding tour when total_reviews > 0, and supports replay from Settings', async () => {
+    localStorage.clear()
+    await renderAt('/relaiapp/home')
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    await click(container.querySelector('a[href="/relaiapp/settings"]'))
+    expect(window.location.pathname).toBe('/relaiapp/settings')
+    const replayLink = [...container.querySelectorAll('a')].find(el => el.textContent?.includes('重新觀看新手教學'))!
+    await click(replayLink)
+    expect(window.location.pathname).toBe('/relaiapp/home')
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('新手教學 1 / 4')
+    await click(button('略過'))
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(localStorage.getItem('relai:onboarding-tour:v1:test-user')).toBe('done')
+    localStorage.clear()
   })
 })

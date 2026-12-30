@@ -43,6 +43,9 @@ export default function Settings() {
    </form>
    <AccentSetting />
    <Link to="/change-password" className="mt-6 inline-block text-sm text-irish-green">變更密碼</Link>
+   <div className="mt-4">
+    <Link to="/home" state={{ replayTour: true }} className="inline-block text-sm text-irish-green">重新觀看新手教學</Link>
+   </div>
    <details className="mt-5 text-sm text-text-secondary">
     <summary className="cursor-pointer text-irish-green">版權與授權聲明</summary>
     <div className="mt-3 space-y-3 rounded-xl bg-card-gray p-4 leading-relaxed">

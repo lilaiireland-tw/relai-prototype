@@ -1,7 +1,7 @@
 import { onReviewsSynced } from '../lib/offline'
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useClientData } from "../services/useClientData";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
   BookOpen,
   ChevronRight,
@@ -16,10 +16,16 @@ import { useAuthSession } from "../components/AuthSession";
 import { clientData } from "../services/data";
 import WorkerHealth from "../components/WorkerHealth";
 import DataState from "../components/DataState";
+import OnboardingTour, { shouldAutoOpenOnboardingTour } from "../components/OnboardingTour";
 
 export default function HomePage() {
   const { state } = useAuthSession();
   const profile = state.user;
+  const isAdmin = profile?.role === "admin";
+  const location = useLocation();
+  const navigate = useNavigate();
+  const replayTour = Boolean((location.state as { replayTour?: boolean } | null)?.replayTour);
+  const [tourDismissed, setTourDismissed] = useState(false);
   const { data: bootstrap, loading, error, reload: refreshBootstrap } = useClientData(clientData.getHome);
   useEffect(() => onReviewsSynced(refreshBootstrap), [refreshBootstrap])
   const flashcards = bootstrap?.cards ?? [];
@@ -34,6 +40,15 @@ export default function HomePage() {
   const completedReviews = stats?.today_completed_reviews ?? 0;
   const progressPercent =
     dailyGoal > 0 ? Math.min(100, Math.round((completedReviews / dailyGoal) * 100)) : 0;
+  const showTour = Boolean(
+    bootstrap &&
+    profile &&
+    (replayTour || (!tourDismissed && shouldAutoOpenOnboardingTour(profile.id, stats?.total_reviews ?? 0))),
+  );
+  const closeTour = useCallback(() => {
+    setTourDismissed(true);
+    if (replayTour) void navigate(location.pathname, { replace: true, state: null });
+  }, [replayTour, navigate, location.pathname]);
 
   if (!bootstrap) return <div className="flex flex-1 flex-col"><main className="flex-1 p-5"><h1 className="text-xl font-bold">ReLai</h1><DataState loading={loading} error={error} retry={refreshBootstrap} /></main><BottomNav /></div>;
 
@@ -56,7 +71,7 @@ export default function HomePage() {
         </header>
 
         <main className="flex-1 overflow-y-auto px-5 pb-6">
-          <WorkerHealth />
+          {isAdmin ? <WorkerHealth /> : null}
           <DataState loading={loading} error={error} retry={refreshBootstrap} />
           <div className="mt-3 flex gap-5 text-sm text-irish-green"><Link to="/stats">學習統計</Link><Link to="/settings">設定</Link></div>
           <div className="mt-5 rounded-2xl border border-gray-100 bg-card-gray p-4">
@@ -152,6 +167,7 @@ export default function HomePage() {
 
         <BottomNav />
       </div>
+      {showTour && profile ? <OnboardingTour userId={profile.id} onClose={closeTour} /> : null}
     </>
   );
 }
